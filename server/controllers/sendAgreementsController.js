@@ -78,6 +78,113 @@ const createController = async (req, res, next) => {
   }
 };
 
+// server/controllers/sendAgreementsController.js
+const docusign = require('docusign-esign');
+
+const sendAgreement = async (req, res) => {
+  try {
+    // 1. Validate Session
+    if (!req.session.accessToken || !req.session.accountId) {
+      return res.status(401).send('User is not logged in. Please login first.');
+    }
+
+    const args = {
+      accessToken: req.session.accessToken,
+      basePath: req.session.basePath,
+      accountId: req.session.accountId,
+      status: 'created', // 'sent' = send immediately, 'created' = save as draft
+      
+      // We will pull these from your .env file
+      signerEmail: process.env.DS_SIGNER_EMAIL, 
+      signerName: process.env.DS_SIGNER_NAME
+    };
+
+    // 2. Create the API Client
+    const dsApi = new docusign.ApiClient();
+    dsApi.setBasePath(args.basePath);
+    dsApi.addDefaultHeader('Authorization', 'Bearer ' + args.accessToken);
+    const envelopesApi = new docusign.EnvelopesApi(dsApi);
+
+    // 3. Create the Envelope Definition
+    const envelopeDefinition = makeEnvelope(args);
+
+    // 4. Call DocuSign API
+    const results = await envelopesApi.createEnvelope(args.accountId, {
+      envelopeDefinition: envelopeDefinition,
+    });
+
+    console.log(`Envelope was created. EnvelopeId ${results.envelopeId}`);
+    
+    // 5. Send result to client
+    res.status(200).json({ 
+        msg: "Agreement sent successfully!", 
+        envelopeId: results.envelopeId 
+    });
+
+  } catch (error) {
+    console.log('Error sending envelope:', error);
+    res.status(500).send(error.message || "Error sending agreement");
+  }
+};
+
+/**
+ * Helper function to create the envelope JSON structure
+ */
+function makeEnvelope(args) {
+  // Create a simple HTML document
+  const doc1 = new docusign.Document();
+  const doc1b64 = Buffer.from(
+    `<html>
+       <body>
+         <h1>Hello World!</h1>
+         <p>Please sign this document sent from the Node.js Sample App.</p>
+       </body>
+     </html>`
+  ).toString('base64');
+
+  doc1.documentBase64 = doc1b64;
+  doc1.name = 'Order confirmation'; // can be different from actual file name
+  doc1.fileExtension = 'html';
+  doc1.documentId = '1';
+
+  // Create the signer recipient
+  const signer1 = docusign.Signer.constructFromObject({
+    email: args.signerEmail,
+    name: args.signerName,
+    recipientId: '1',
+    routingOrder: '1',
+  });
+
+  // Create a SignHere tab (signing field)
+  const signHere1 = docusign.SignHere.constructFromObject({
+    anchorString: 'Please sign this document',
+    anchorYOffset: '20',
+    anchorUnits: 'pixels',
+    anchorXOffset: '0',
+  });
+
+  // Add the tab to the signer
+  const signer1Tabs = docusign.Tabs.constructFromObject({
+    signHereTabs: [signHere1],
+  });
+  signer1.tabs = signer1Tabs;
+
+  // Add the recipients to the envelope object
+  const recipients = docusign.Recipients.constructFromObject({
+    signers: [signer1],
+  });
+
+  // Create the final EnvelopeDefinition
+  return docusign.EnvelopeDefinition.constructFromObject({
+    emailSubject: 'Please sign this document sent from the Node.js SDK',
+    documents: [doc1],
+    recipients: recipients,
+    status: args.status,
+  });
+}
+
+module.exports = { sendAgreement };
+
 module.exports = {
-  createController
+  createController,sendAgreement
 };

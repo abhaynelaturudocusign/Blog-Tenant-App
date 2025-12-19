@@ -1,128 +1,43 @@
-import './App.css';
-import React, { useEffect, useRef, useState } from 'react';
-import Home from './pages/Home';
+import React from 'react';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Login from './pages/Login';
-import ErrorPage from './pages/ErrorPage';
-import {
-  BrowserRouter as Router,
-  Routes,
-  Route,
-  Navigate,
-} from 'react-router-dom';
-import Success from './pages/Success';
-import PageNotFound from './pages/PageNotFound';
-import axios from 'axios';
-import RequireAuth from './components/RequireAuth';
+import Home from './pages/Home'; // <--- Make sure this import exists!
 import './assets/scss/main.scss';
-import Header from './components/Header';
-import { handleError } from './api/apiHelper';
-import SendAgreements from './pages/SendAgreements';
-import ViewDocuments from './pages/ViewDocuments';
 
 function App() {
-  let mountedRef = useRef(true);
-  const [textContent, setTextContent] = useState('');
-
-  useEffect(() => {
-    // Load in the text content on page load.
-    getTextContent();
-
-    // Clean up
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  // GETs the static text content from the server that will be used to
-  // populate the app.
-  async function getTextContent() {
-    try {
-      let response = await axios.get('/assets/text.json');
-
-      // Only set states if the component is mounted, otherwise return null.
-      if (!mountedRef.current) return null;
-
-      setTextContent(response.data);
-    } catch (error) {
-      console.log('Error getting static text asset.');
-      console.log(error);
-      const errorPageText = handleError(error);
-      <Navigate to="/error" state={errorPageText} />;
-    }
-  }
+  // Hardcoded text strings for the starter app
+  const text = {
+    title: "DocuSign Integration",
+    description: "Login to send an envelope.",
+    loginButton: "Login using JWT",
+    moreInfoButton: "Learn More"
+  };
+  
+  // Dummy data for props required by the Login component
+  const githubText = { githubLink: "#", githubButton: "GitHub" };
+  const btsText = { title: "Behind the Scenes", description: "How this works..." };
+  const footerText = { copy: "Powered by DocuSign" };
 
   return (
-    <>
-      {textContent ? (
-        <Router>
-          <Header text={textContent.header} />
-          <Routes>
-            <Route
-              path="/"
-              element={
-                <Login
-                  text={textContent.login}
-                  githubText={textContent.header}
-                  btsText={textContent.behindTheScenes.login}
-                  footerText={textContent.footer}
-                />
-              }
+    <BrowserRouter>
+      <Routes>
+        {/* Default route: Show Login */}
+        <Route path="/" element={
+            <Login 
+              text={text} 
+              githubText={githubText} 
+              btsText={btsText} 
+              footerText={footerText} 
             />
+        } />
 
-            <Route element={<RequireAuth />}>
-              <Route
-                path="/index"
-                element={
-                  <Home
-                    text={textContent.home}
-                  />
-                }
-              />
-            </Route>
-
-            <Route element={<RequireAuth />}>
-              <Route
-                path="send-tenant-agreement"
-                element={
-                  <SendAgreements
-                    text={textContent.sendAgreements}
-                    formText={textContent.formLabels}
-                    btsText={textContent.behindTheScenes}
-                  />
-                }
-              />
-            </Route>
-
-            <Route element={<RequireAuth />}>
-              <Route
-                path="view-agreements"
-                element={
-                  <ViewDocuments
-                    text={textContent.viewDocuments}
-                    formText={textContent.formLabels}
-                    btsText={textContent.behindTheScenes}
-                  />
-                }
-              />
-            </Route>
-
-            <Route
-              path="success"
-              element={<Success text={textContent.success} />}
-            />
-            <Route path="error" element={<ErrorPage />} />
-            <Route
-              path="*"
-              element={<PageNotFound text={textContent.pageNotFound} />}
-            />
-          </Routes>
-          <footer className="copyright">{textContent.footer.copyright}</footer>
-        </Router>
-      ) : (
-        // Display nothing while static assets are being loaded in.
-        <></>
-      )}
-    </>
+        {/* The route Login.js tries to navigate to */}
+        <Route path="/index" element={<Home />} />
+        
+        {/* Catch-all: Redirect to Login */}
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </BrowserRouter>
   );
 }
 

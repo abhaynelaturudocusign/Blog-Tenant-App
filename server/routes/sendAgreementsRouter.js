@@ -4,6 +4,7 @@ const {
   createController
 } = require('../controllers/sendAgreementsController');
 
-router.post('/', createController);
+const sendAgreementsController = require('../controllers/sendAgreementsController');
+router.post('/sendAgreement', sendAgreementsController.sendAgreement);
 
 module.exports = router;

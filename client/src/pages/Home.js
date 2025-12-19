@@ -1,62 +1,67 @@
+import React, { useState } from 'react';
 import axios from 'axios';
-import React, { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { handleError } from '../api/apiHelper';
-import Card from '../components/Card';
 
-function Home({ text }) {
-  let navigate = useNavigate();
+function Home() {
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState('');
+  const navigate = useNavigate();
 
-  useEffect(() => {
-    getUserInfo();
-  });
+  const handleSendAgreement = async () => {
+    setLoading(true);
+    setMessage('');
 
-  // If the previous screen was the login screen, then
-  // make sure the server has the necessary user information
-  // stored for making Docusign API calls.
-  async function getUserInfo() {
     try {
-      let response = await axios.get('/auth/login');
-
-      // If the user revoked consent after logging in, check to make
-      // sure they still have consent
-      if (response.status === 210) {
-        console.log('Consent URL: ' + response.data);
-        window.location = response.data;
+      // Calls the backend API to send the envelope
+      const response = await axios.post('/api/sendAgreement');
+      
+      if (response.status === 200) {
+        setMessage(`Success! Envelope ID: ${response.data.envelopeId}`);
       }
     } catch (error) {
-      console.log(error);
-      const errorPageText = handleError(error);
-      navigate('/error', { state: errorPageText });
+      console.error(error);
+      if (error.response && error.response.status === 401) {
+        setMessage("Session expired. Please log in again.");
+        setTimeout(() => navigate('/'), 2000);
+      } else {
+        setMessage("Error sending agreement. Check console for details.");
+      }
+    } finally {
+      setLoading(false);
     }
-  }
+  };
 
   return (
-    <section className="content-section">
-      <div className="home-container">
-        <div className="home-header-container">
-          <h1>{text.title}</h1>
-        </div>
-        <div className="card-holder">
-          <Card
-            cardType="send-agreements-card"
-            iconUrl="/assets/img/agreements.png"
-            linkTo="/send-tenant-agreement"
-            title={text.sendAgreements}
-            featureList={text.sendAgreementsFeatures}
-            buttonType="send-agreements-btn"
-          />
-          <Card
-            cardType="view-documents-card"
-            iconUrl="/assets/img/documents.png"
-            linkTo="/view-agreements"
-            title={text.viewDocuments}
-            featureList={text.viewDocumentsFeatures}
-            buttonType="view-documents-btn"
-          />
-        </div>
+    <div className="container" style={{ padding: "50px", textAlign: "center" }}>
+      <h1>Welcome</h1>
+      <h3 style={{ color: "green" }}>You are logged in!</h3>
+      
+      <div style={{ marginTop: "40px", padding: "20px", border: "1px solid #ddd", borderRadius: "8px" }}>
+        <p>Ready to test the integration?</p>
+        <button 
+          onClick={handleSendAgreement}
+          disabled={loading}
+          style={{
+            padding: "12px 24px",
+            fontSize: "16px",
+            backgroundColor: "#000",
+            color: "#fff",
+            border: "none",
+            borderRadius: "4px",
+            cursor: "pointer",
+            opacity: loading ? 0.7 : 1
+          }}
+        >
+          {loading ? "Sending..." : "Create Agreement"}
+        </button>
       </div>
-    </section>
+
+      {message && (
+        <div style={{ marginTop: "20px", padding: "15px", backgroundColor: "#f0f0f0" }}>
+          <strong>{message}</strong>
+        </div>
+      )}
+    </div>
   );
 }
 

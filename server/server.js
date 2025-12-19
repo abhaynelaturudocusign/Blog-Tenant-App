@@ -40,7 +40,7 @@ app.get('/', (req, res) => {
 
 // Routing
 app.use('/auth', authRouter);
-app.use('/sendAgreements', sendAgreementsRouter);
+app.use('/api', sendAgreementsRouter);
 app.use('/viewDocuments', viewDocumentsRouter);
 
 // Error handler

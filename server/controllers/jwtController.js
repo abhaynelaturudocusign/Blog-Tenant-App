@@ -48,8 +48,70 @@ const getUserInfo = async (req) => {
  * then gets some user info. If the user has never provided consent, then they are
  * redirected to a login screen.
  */
+const docusign = require('docusign-esign');
+//const fs = require('fs');
+//const path = require('path');
+
 const login = async (req, res, next) => {
-  
+  try {
+    const dsApi = new docusign.ApiClient();
+    // Set the Auth Server (account-d.docusign.com for Sandbox)
+    dsApi.setOAuthBasePath(process.env.DS_AUTH_SERVER); 
+
+    // Read the private key file
+    // We go up two folders (../../) because this file is in /server/controllers
+    const rsaKey = fs.readFileSync(path.resolve(__dirname, '../../private.key'));
+
+    const jwtLifeSec = 10 * 60; // Token valid for 10 minutes
+    const scopes = 'signature impersonation';
+
+    // 1. Request the JWT Token
+    const results = await dsApi.requestJWTUserToken(
+      process.env.DS_CLIENT_ID,
+      process.env.DS_IMPERSONATED_USER_GUID,
+      scopes,
+      rsaKey,
+      jwtLifeSec
+    );
+
+    const accessToken = results.body.access_token;
+
+    // 2. Get User Info to find their Account ID
+    const userInfo = await dsApi.getUserInfo(accessToken);
+    // Find the account the user wants to use (or default to the first one)
+    const accountInfo = userInfo.accounts.find(account => 
+        account.accountId === process.env.DS_TARGET_ACCOUNT_ID) || userInfo.accounts[0];
+
+    // 3. Save session data so the user stays logged in
+    req.session.accessToken = accessToken;
+    req.session.accountId = accountInfo.accountId;
+    req.session.basePath = accountInfo.baseUri + "/restapi";
+    
+    console.log("Login successful. Token received.");
+    
+    // Send success status to the client
+    res.status(200).send("Login successful");
+
+  } catch (error) {
+     // 4. Handle "Consent Required" error
+     // If DocuSign returns this error, we must tell the Client to redirect the user
+     if (error.response && error.response.body && error.response.body.error === 'consent_required') {
+        console.log("Consent required. Redirecting client.");
+        
+        const consentScopes = 'signature%20impersonation';
+        const redirectUri = 'http://localhost:3000'; 
+        
+        // Construct the Consent URL
+        const consentUrl = `https://${process.env.DS_AUTH_SERVER}/oauth/auth?response_type=code&scope=${consentScopes}&client_id=${process.env.DS_CLIENT_ID}&redirect_uri=${redirectUri}`;
+        
+        // Send special status 210 to Client (as seen in your Login.js)
+        res.status(210).send(consentUrl);
+     } else {
+        // Log other errors (like invalid key, wrong user ID, etc.)
+        console.log("Login Error:", error);
+        next(error);
+     }
+  }
 };
 
 /**
