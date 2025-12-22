@@ -52,7 +52,7 @@ function Home() {
             opacity: loading ? 0.7 : 1
           }}
         >
-          {loading ? "Sending..." : "Create Agreement"}
+          {loading ? "Creating..." : "Create Agreement"}
         </button>
       </div>
 
