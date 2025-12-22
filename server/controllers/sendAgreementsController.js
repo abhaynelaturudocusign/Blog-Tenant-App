@@ -88,34 +88,34 @@ const sendAgreement = async (req, res) => {
       return res.status(401).send('User is not logged in. Please login first.');
     }
 
+    // 2. Define the Envelope Args
     const args = {
       accessToken: req.session.accessToken,
       basePath: req.session.basePath,
       accountId: req.session.accountId,
-      status: 'created', // 'sent' = send immediately, 'created' = save as draft
-      
-      // We will pull these from your .env file
+      status: 'created',
       signerEmail: process.env.DS_SIGNER_EMAIL, 
-      signerName: process.env.DS_SIGNER_NAME
+      signerName: process.env.DS_SIGNER_NAME,
+      // The public URL for the PDF
+      pdfUrl: "https://raw.githubusercontent.com/docusign/developer-blog-samples/refs/heads/main/tab-placement-strategy/simple_doc.pdf"
     };
 
-    // 2. Create the API Client
+    // 3. Create the API Client
     const dsApi = new docusign.ApiClient();
     dsApi.setBasePath(args.basePath);
     dsApi.addDefaultHeader('Authorization', 'Bearer ' + args.accessToken);
     const envelopesApi = new docusign.EnvelopesApi(dsApi);
 
-    // 3. Create the Envelope Definition
+    // 4. Create the Envelope Definition (Using remoteUrl)
     const envelopeDefinition = makeEnvelope(args);
 
-    // 4. Call DocuSign API
+    // 5. Call DocuSign API
     const results = await envelopesApi.createEnvelope(args.accountId, {
       envelopeDefinition: envelopeDefinition,
     });
 
-    console.log(`Envelope was created. EnvelopeId ${results.envelopeId}`);
+    console.log(`Envelope created. ID: ${results.envelopeId}`);
     
-    // 5. Send result to client
     res.status(200).json({ 
         msg: "Agreement sent successfully!", 
         envelopeId: results.envelopeId 
@@ -131,20 +131,12 @@ const sendAgreement = async (req, res) => {
  * Helper function to create the envelope JSON structure
  */
 function makeEnvelope(args) {
-  // Create a simple HTML document
+  // Create the Document object
+  // IMPORTANT: We use 'remoteUrl' instead of 'documentBase64'
   const doc1 = new docusign.Document();
-  const doc1b64 = Buffer.from(
-    `<html>
-       <body>
-         <h1>Hello World!</h1>
-         <p>Please sign this document sent from the Node.js Sample App.</p>
-       </body>
-     </html>`
-  ).toString('base64');
-
-  doc1.documentBase64 = doc1b64;
-  doc1.name = 'Order confirmation'; // can be different from actual file name
-  doc1.fileExtension = 'html';
+  doc1.remoteUrl = args.pdfUrl; // <--- The SDK accepts this property
+  doc1.name = 'Simple Remote Doc';
+  doc1.fileExtension = 'pdf'; // Still required so DocuSign knows how to render it
   doc1.documentId = '1';
 
   // Create the signer recipient
@@ -155,12 +147,13 @@ function makeEnvelope(args) {
     routingOrder: '1',
   });
 
-  // Create a SignHere tab (signing field)
+  // Create a SignHere tab
+  // (We use x/y coordinates to be safe since we are using a remote doc)
   const signHere1 = docusign.SignHere.constructFromObject({
-    anchorString: 'Please sign this document',
-    anchorYOffset: '20',
-    anchorUnits: 'pixels',
-    anchorXOffset: '0',
+    documentId: '1',
+    pageNumber: '1',
+    xPosition: '100',
+    yPosition: '150'
   });
 
   // Add the tab to the signer
@@ -176,7 +169,7 @@ function makeEnvelope(args) {
 
   // Create the final EnvelopeDefinition
   return docusign.EnvelopeDefinition.constructFromObject({
-    emailSubject: 'Please sign this document sent from the Node.js SDK',
+    emailSubject: 'Please sign this remote document',
     documents: [doc1],
     recipients: recipients,
     status: args.status,
